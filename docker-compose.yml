@@ -1,0 +1,118 @@
+version: '3.8'
+
+services:
+  # MySQL Database for Users Service
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-db
+    environment:
+      MYSQL_ROOT_PASSWORD: Watsapp123@
+      MYSQL_DATABASE: movies_users
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - microservices-net
+
+  mongo:
+    image: mongo:latest
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - microservices-net
+
+  # Service Registry (Eureka)
+  servicereg:
+    image: yuvanagavenkat/servicereg
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    networks:
+      - microservices-net
+
+  # RabbitMQ for Message Queue
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-server
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin123
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - microservices-net
+
+  # API Gateway
+  gateway:
+    image: yuvanagavenkat/gateway
+    container_name: api-gateway
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    ports:
+      - "8080:8080"
+    depends_on:
+      - servicereg
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  # Users Microservice (MySQL)
+  users:
+    image: yuvanagavenkat/users
+    container_name: users-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    depends_on:
+      - mysql
+      - servicereg
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  # Movie Details Microservice (MongoDB)
+  moviedetails:
+    image: yuvanagavenkat/moviedetails
+    container_name: moviedetails-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    depends_on:
+      - servicereg
+      - mongo
+      - rabbitmq
+      - users
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  # Movie Suggestions Microservice (MongoDB)
+  moviesuggestions:
+    image: yuvanagavenkat/moviesuggestions
+    container_name: moviesuggestions-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - TMDB_API_TOKEN=eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI2NTBkYzI2NjA2MmFmYzQ2Yzc1YWEyZWI3ZTYxNmYyYSIsIm5iZiI6MTc0OTUyNDA0OS4yODksInN1YiI6IjY4NDc5ZTUxMjQzNWM1Y2I5ZDMwMjgzNCIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.QA3LVpTRHRaiYAeLzSHtYaqCqbYx6boRpjMFM5lNMGs
+      - OMDB_API_KEY=d2fff5ab
+    depends_on:
+      - servicereg
+      - mongo
+      - rabbitmq
+      - moviedetails
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  mongo_data:
+  rabbitmq_data:
+
+networks:
+  microservices-net:
+    driver: bridge
